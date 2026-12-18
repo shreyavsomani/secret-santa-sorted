@@ -97,7 +97,7 @@ const handleJoinExchange = async () => {
 
     setCurrentParticipant(participantName.trim())
     setCurrentExchangeCode(joinCode.trim().toUpperCase())
-    setWishlistItems([])
+    setWishlistItems(result.exchange.wishlist || [])
 
     setJoinMessage(
       `🎉 Welcome, ${participantName.trim()}! You joined ${result.exchange.name}.`
@@ -181,30 +181,91 @@ const handleAddExclusion = async () => {
 
 
 const handleViewParticipants = async () => {
-  if (!createdCode) {
-    alert('Please create an exchange first.')
-    return
-  }
-
   try {
     const response = await fetch(
-      `http://localhost:3001/api/exchanges/${createdCode}/participants`
+      `http://localhost:3001/api/exchanges/${createdCode}/participants?organizer=true`
     )
 
     const result = await response.json()
 
     if (!response.ok) {
-      throw new Error(result.message || 'Could not fetch participants.')
+      throw new Error(result.message || 'Could not load participants.')
     }
 
     setParticipantList(result.participants)
     setShowParticipants(true)
   } catch (error) {
-    console.error('Fetch participants error:', error)
+    console.error('Participants error:', error)
     alert(error.message)
   }
 }
 
+const handleGenerateMatches = async () => {
+  if (!createdCode) {
+    alert('Please create an exchange first.')
+    return
+  }
+
+  const confirmed = window.confirm(
+    'Are you sure? Matches can only be generated once.'
+  )
+
+  if (!confirmed) return
+
+  try {
+    const response = await fetch(
+      `http://localhost:3001/api/exchanges/${createdCode}/generate`,
+      {
+        method: 'POST',
+      }
+    )
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Could not generate matches.')
+    }
+
+    alert('🎉 Secret Santa matches generated successfully!')
+  } catch (error) {
+    console.error('Generate matches error:', error)
+    alert(error.message)
+  }
+}
+const handleRevealMatch = async () => {
+  const code = currentExchangeCode || joinCode || createdCode;
+  const name = currentParticipant || participantName;
+
+  if (!code || !name) {
+    alert("Please join an exchange first.");
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      `http://localhost:3001/api/exchanges/${code}/reveal`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          participantName: name,
+        }),
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.message || "Could not reveal your match.");
+    }
+
+    alert(`🎁 Your Secret Santa recipient is: ${result.recipient}`);
+  } catch (error) {
+    alert(error.message);
+  }
+};
 
   const handleGiftClick = () => {
     const opening = !giftIsOpen
@@ -307,16 +368,70 @@ const handleViewParticipants = async () => {
   />
 </div>
         </section>
+        {createdCode && (
+          <section className="wishlist-section">
+            <div className="section-heading">
+              <h2>🎄 Organiser's Dashboard 🎄</h2>
+              <p>Manage your Secret Santa exchange in one place.</p>
+            </div>
 
+            <div className="wishlist-container">
+              <h3>{exchangeName}</h3>
+              <p><strong>Gift budget:</strong> ₹{exchangeBudget}</p>
+              <p><strong>Invitation code:</strong> {createdCode}</p>
+
+              <button
+                className="primary-button"
+                onClick={handleViewParticipants}
+              >
+                Refresh participants 👥
+              </button>
+              <button
+  className="primary-button"
+  onClick={handleGenerateMatches}
+>
+  🎁 Generate Secret Santa Matches
+</button>
+
+              <h3>Participants ({participantList.length})</h3>
+
+              {participantList.length === 0 ? (
+                <p>No participants loaded yet. Click Refresh participants.</p>
+              ) : (
+                <ul>
+                  {participantList.map((person, index) => (
+                    <li key={index}>{person.name}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
           {currentParticipant && currentExchangeCode && (
           <section className="wishlist-section">
           <div className="section-heading">
-            <span className="eyebrow">MAKE SOMEONE'S DAY</span>
-            <h2>My Gift Wishlist 🎁</h2>
-            <p>Add a few gift ideas to help your Secret Santa surprise you!</p>
-          </div>
+  <h2>🎁 Participants' Dashboard</h2>
+  <p>
+  Welcome, {currentParticipant.charAt(0).toUpperCase() + currentParticipant.slice(1)}! You're participating in this exchange.
+</p>
+</div>
 
           <div className="wishlist-container">
+            <div className="wishlist-container">
+  <h3>🎁 Your Secret Santa Match</h3>
+  <p>Ready to discover who you're buying a gift for?</p>
+
+  <button
+    className="primary-button"
+    onClick={handleRevealMatch}
+  >
+    Reveal My Match 🎁
+  </button>
+</div>
+            <h3>Your Gift Wishlist</h3>
+<p>
+  Add gift ideas you'd love to receive to help your Secret Santa choose.
+</p>
             <input
               type="text"
               placeholder="Enter a gift idea..."
@@ -339,11 +454,10 @@ const handleViewParticipants = async () => {
             </ul>
 
             <div className="exclusion-section">
-              <h3>🚫 People I can't be assigned</h3>
-              <p>
-                Enter the name of someone you must not get as your
-                Secret Santa recipient.
-              </p>
+              <h3>Your Exclusions 🚫</h3>
+<p>
+  Enter someone you must not receive as your Secret Santa match.
+</p>
 
               <input
                 type="text"
@@ -383,15 +497,19 @@ const handleViewParticipants = async () => {
               ×
             </button>
 
-            <span className="modal-icon">
-              {activeForm === 'create' ? '🎄' : '🎁'}
-            </span>
+            <h2 style={{
+  display: 'flex',
+  alignItems: 'center',
+  gap: '12px'
+}}>
+  <span>
+    {activeForm === 'create' ? '🎄' : '🎁'}
+  </span>
 
-            <h2>
-              {activeForm === 'create'
-                ? 'Create an exchange'
-                : 'Join an exchange'}
-            </h2>
+  {activeForm === 'create'
+    ? 'Create an exchange'
+    : 'Join an exchange'}
+</h2>
 
             <p>
               {activeForm === 'create'
@@ -428,9 +546,8 @@ const handleViewParticipants = async () => {
 
 {activeForm === 'create' && createdCode && (
   <div className="success-panel">
-    <h3>🎉 Your exchange is ready!</h3>
-    <p>{exchangeName}</p>
-    <p>Gift budget: ₹{exchangeBudget}</p>
+    <p><strong>Exchange name:</strong> {exchangeName}</p>
+    <p><strong>Gift budget:</strong> ₹{exchangeBudget}</p>
     <p>Your invitation code:</p>
     <h2 className="invitation-code">{createdCode}</h2>
 
@@ -452,14 +569,16 @@ const handleViewParticipants = async () => {
     </button>
     {showParticipants && (
   <div className="participant-list">
-    <h3>👥 Participants</h3>
+    <h3>👥 Participants ({participantList.length})</h3>
 
     {participantList.length === 0 ? (
       <p>No one has joined yet.</p>
     ) : (
       <ul>
         {participantList.map((person, index) => (
-          <li key={index}>{person.name}</li>
+          <li key={index} style={{ textTransform: 'capitalize' }}>
+  {person.name}
+</li>
         ))}
       </ul>
     )}

@@ -673,3 +673,40 @@
   border-radius: 8px;
   color: #214f3d;
 }
+
+
+/* Participants' Dashboard */
+
+.wishlist-section {
+  padding-top: 30px;
+}
+
+.wishlist-section .section-heading h2 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+
+.wishlist-section .section-heading p {
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.wishlist-container h3 {
+  margin-bottom: 8px;
+}
+
+.wishlist-container > p {
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+
+.exclusion-section h3 {
+  margin-bottom: 8px;
+}
+
+.exclusion-section p {
+  margin-top: 0;
+  margin-bottom: 14px;
+  white-space: nowrap;
+}
