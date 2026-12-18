@@ -35,7 +35,7 @@
 }
 
 .brand-accent {
-  color: #bd574d;
+  color: #ed3737;
 }
 
 .nav-links {
@@ -80,7 +80,7 @@
 
 .eyebrow {
   display: inline-block;
-  color: #b75a4d;
+  color: #ed3737;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 2px;
@@ -92,12 +92,12 @@
   font-size: clamp(42px, 5vw, 66px);
   line-height: 1.13;
   letter-spacing: -1.5px;
-  color: #244a3c;
+  color: #55a630;
   margin: 0;
 }
 
 .hero h1 span {
-  color: #bd574d;
+  color: #ed3737;
 }
 
 .hero-description {
@@ -153,11 +153,26 @@
 }
 
 .gift-illustration {
-  width: 350px;
-  height: 330px;
+  width: 46%;
+  max-width: 510px;
+  min-width: 300px;
+  height: 420px;
   position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gift-image {
+  display: block;
+  width: 100%;
+  max-width: 470px;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  cursor: pointer;
+  transition: transform 0.4s ease;
 }
 
 .gift-glow {
@@ -169,40 +184,100 @@
   opacity: 0.55;
 }
 
+
+/* Red gift box with bold outlines */
 .gift-box {
   position: relative;
   width: 180px;
   height: 145px;
   margin-top: 55px;
-  background: #bd574d;
-  border-radius: 9px;
-  box-shadow: 0 22px 35px #9e514333;
+  background: #ed3737;
+  border: none;
+  border-radius: 10px;
+  box-sizing: border-box;
+  box-shadow: 0 14px 25px #9e514322;
+  cursor: pointer;
+  transition: transform 0.4s ease;
 }
 
+/* Wide red lid */
 .gift-lid {
   position: absolute;
   width: 205px;
-  height: 42px;
-  background: #d77867;
-  top: -28px;
+  height: 47px;
+  background: #ed3737;
+  top: -32px;
   left: -12px;
-  border-radius: 8px;
+  border: none;
+  border-radius: 10px;
+  box-sizing: border-box;
+  box-shadow: 0 4px 8px #9e514322;
+  z-index: 2;
 }
 
+/* Yellow stripe on the lid */
+.gift-lid::after {
+  content: '';
+  position: absolute;
+  width: 40px;
+  height: 100%;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  background: #ffd52a;
+}
+
+/* Vertical golden ribbon */
 .gift-ribbon {
   position: absolute;
-  width: 32px;
+  width: 40px;
   height: 100%;
-  left: 74px;
-  background: #f2c77e;
+  left: 70px;
+  top: 0;
+  background: #ffd52a;
+  z-index: 1;
 }
 
+/* Centre knot */
 .gift-bow {
   position: absolute;
-  top: -87px;
-  left: 65px;
-  z-index: 2;
-  font-size: 55px;
+  width: 25px;
+  height: 22px;
+  left: 69px;
+  top: -60px;
+  background: #ffd52a;
+  border: none;
+  border-radius: 50%;
+  z-index: 4;
+}
+
+
+/* Two oval bow loops with hollow centres */
+.gift-bow::before,
+.gift-bow::after {
+  content: '';
+  position: absolute;
+  width: 57px;
+  height: 43px;
+  top: -17px;
+  background: radial-gradient(
+    ellipse,
+    transparent 0 34%,
+    #ffd52a 38% 100%
+  );
+  border: none;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.gift-bow::before {
+  right: 5px;
+  transform: rotate(25deg);
+}
+
+.gift-bow::after {
+  left: 5px;
+  transform: rotate(-25deg);
 }
 
 .gift-sparkle {
@@ -326,6 +401,9 @@
   background: #fffdf9;
   width: 100%;
   max-width: 430px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  box-sizing: border-box;
   padding: 35px;
   border-radius: 16px;
   position: relative;
@@ -435,7 +513,6 @@
   .steps-section {
     padding: 55px 6%;
   }
-
   .steps-grid {
     grid-template-columns: 1fr;
   }
@@ -448,4 +525,151 @@
     justify-content: center;
     text-align: center;
   }
+}
+/* Gift opening animation */
+.gift-lid {
+  transform-origin: left center;
+  transition: transform 0.7s ease;
+}
+
+.gift-bow {
+  transition: transform 0.7s ease;
+}
+
+.gift-box {
+  transition: transform 0.5s ease;
+}
+
+/* When an exchange is created */
+.gift-open .gift-lid {
+  transform: translateY(-35px) rotate(-18deg);
+}
+
+.gift-open .gift-bow {
+  transform: translateY(-35px) rotate(20deg);
+}
+
+.gift-open .gift-box {
+  animation: gift-bounce 0.7s ease;
+}
+
+@keyframes gift-bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-15px);
+  }
+  70% {
+    transform: translateY(3px);
+  }
+}
+.confetti-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -20px;
+  width: 10px;
+  height: 16px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confetti-fall 2.5s ease-in forwards;
+}
+
+.confetti-piece:nth-child(4n) {
+  background: #ed3737;
+  border-radius: 50%;
+}
+
+.confetti-piece:nth-child(4n + 1) {
+  background: #55a630;
+}
+
+.confetti-piece:nth-child(4n + 2) {
+  background: #ffd52a;
+  width: 8px;
+  height: 13px;
+}
+
+.confetti-piece:nth-child(4n + 3) {
+  background: #ed3737;
+  border-radius: 50%;
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translateY(-10px) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(110vh) rotate(720deg);
+  }
+}
+/* Wishlist section */
+.wishlist-section {
+  padding: 80px 20px;
+  background: #fffdf8;
+  text-align: center;
+}
+
+.wishlist-section .section-heading {
+  max-width: 650px;
+  margin: 0 auto 30px;
+}
+
+.wishlist-section h2 {
+  color: #214f3d;
+  font-family: 'Playfair Display', serif;
+  font-size: 42px;
+  margin: 15px 0;
+}
+
+.wishlist-section p {
+  color: #85877f;
+  font-size: 16px;
+}
+
+.wishlist-container {
+  max-width: 550px;
+  margin: 0 auto;
+}
+
+.wishlist-container input {
+  width: 65%;
+  padding: 16px;
+  border: 1px solid #d8dfd5;
+  border-radius: 10px;
+  font-size: 15px;
+  outline: none;
+}
+
+.wishlist-container input:focus {
+  border-color: #55a630;
+}
+
+.wishlist-container button {
+  margin-left: 10px;
+}
+
+.wishlist-container ul {
+  list-style: none;
+  padding: 0;
+  margin-top: 25px;
+}
+
+.wishlist-container li {
+  background: #f1f5ed;
+  padding: 12px;
+  margin: 8px 0;
+  border-radius: 8px;
+  color: #214f3d;
 }

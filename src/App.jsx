@@ -4,9 +4,238 @@ import './App.css'
 
 function App() {
   const [activeForm, setActiveForm] = useState('')
+  const [exchangeName, setExchangeName] = useState('')
+  const [exchangeBudget, setExchangeBudget] = useState('')
+  const [createdCode, setCreatedCode] = useState('')
+  const [joinCode, setJoinCode] = useState('')
+  const [participantName, setParticipantName] = useState('')
+  const [joinMessage, setJoinMessage] = useState('')
+  const [showParticipants, setShowParticipants] = useState(false)
+  const [participantList, setParticipantList] = useState([])
+  const [wishlist, setWishlist] = useState('')
+  const [wishlistItems, setWishlistItems] = useState([])
+  const [excludedName, setExcludedName] = useState('')
+  const [exclusionMessage, setExclusionMessage] = useState('')
+  const [currentParticipant, setCurrentParticipant] = useState('')
+  const [currentExchangeCode, setCurrentExchangeCode] = useState('')
+  const [giftIsOpen, setGiftIsOpen] = useState(false)
+  const [showConfetti, setShowConfetti] = useState(false)
+  
+  
+
+const handleCreateExchange = async () => {
+  if (
+    !exchangeName.trim() ||
+    !exchangeBudget ||
+    Number(exchangeBudget) <= 0
+  ) {
+    alert('Please enter a valid exchange name and budget.')
+    return
+  }
+
+  const code = Math.random()
+    .toString(36)
+    .substring(2, 8)
+    .toUpperCase()
+
+  const newExchange = {
+    code,
+    name: exchangeName.trim(),
+    budget: Number(exchangeBudget),
+  }
+
+  try {
+    const response = await fetch('http://localhost:3001/api/exchanges', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(newExchange),
+    })
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Could not create exchange.')
+    }
+
+    setCreatedCode(code)
+    alert('Exchange saved successfully! 🎉')
+  } catch (error) {
+    console.error('Create exchange error:', error)
+    alert('Could not save exchange. Please check that your backend and database are running.')
+  }
+}
+
+
+
+const handleJoinExchange = async () => {
+  if (!participantName.trim() || !joinCode.trim()) {
+    setJoinMessage('Please enter your name and invitation code.')
+    return
+  }
+
+  try {
+    const response = await fetch(
+      `http://localhost:3001/api/exchanges/${joinCode.trim().toUpperCase()}/join`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          participantName: participantName.trim(),
+        }),
+      }
+    )
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Could not join exchange.')
+    }
+
+    setCurrentParticipant(participantName.trim())
+    setCurrentExchangeCode(joinCode.trim().toUpperCase())
+    setWishlistItems([])
+
+    setJoinMessage(
+      `🎉 Welcome, ${participantName.trim()}! You joined ${result.exchange.name}.`
+    )
+  } catch (error) {
+    console.error('Join exchange error:', error)
+    setJoinMessage(error.message)
+  }
+}
+
+
+const handleAddWishlistItem = async () => {
+  if (!wishlist.trim() || !currentParticipant || !currentExchangeCode) {
+    return
+  }
+
+  try {
+    const response = await fetch(
+      `http://localhost:3001/api/exchanges/${currentExchangeCode}/wishlist`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          participantName: currentParticipant,
+          wishlistItem: wishlist.trim(),
+        }),
+      }
+    )
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Could not save wishlist.')
+    }
+
+    setWishlistItems([...result.wishlist])
+    setWishlist('')
+    alert('Wishlist item saved successfully! 🎁')
+  } catch (error) {
+    console.error('Wishlist error:', error)
+    alert(error.message)
+  }
+}
+
+const handleAddExclusion = async () => {
+  if (!excludedName.trim() || !currentParticipant || !currentExchangeCode) {
+    setExclusionMessage('Please enter a participant name.')
+    return
+  }
+
+  try {
+    const response = await fetch(
+      `http://localhost:3001/api/exchanges/${currentExchangeCode}/exclusions`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          participantName: currentParticipant,
+          excludedName: excludedName.trim(),
+        }),
+      }
+    )
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Could not save exclusion.')
+    }
+
+    setExclusionMessage(result.message)
+    setExcludedName('')
+  } catch (error) {
+    console.error('Exclusion error:', error)
+    setExclusionMessage(error.message)
+  }
+}
+
+
+const handleViewParticipants = async () => {
+  if (!createdCode) {
+    alert('Please create an exchange first.')
+    return
+  }
+
+  try {
+    const response = await fetch(
+      `http://localhost:3001/api/exchanges/${createdCode}/participants`
+    )
+
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Could not fetch participants.')
+    }
+
+    setParticipantList(result.participants)
+    setShowParticipants(true)
+  } catch (error) {
+    console.error('Fetch participants error:', error)
+    alert(error.message)
+  }
+}
+
+
+  const handleGiftClick = () => {
+    const opening = !giftIsOpen
+
+    setGiftIsOpen(opening)
+
+    if (opening) {
+      setShowConfetti(true)
+
+      setTimeout(() => {
+        setShowConfetti(false)
+      }, 2500)
+    }
+  }
 
   return (
     <div className="app">
+      {showConfetti && (
+  <div className="confetti-layer" aria-hidden="true">
+    {Array.from({ length: 65 }, (_, i) => (
+      <span
+        className="confetti-piece"
+        key={i}
+        style={{
+          left: `${(i * 37) % 100}%`,
+          animationDelay: `${(i % 12) * 0.08}s`,
+        }}
+      />
+    ))}
+  </div>
+)}
       <nav className="navbar">
         <a className="brand" href="/">
           <span className="brand-icon">🎁</span>
@@ -61,49 +290,81 @@ function App() {
             </p>
           </div>
 
-          <div className="gift-illustration">
-            <div className="gift-glow"></div>
-            <div className="gift-box">
-              <div className="gift-lid"></div>
-              <div className="gift-ribbon"></div>
-              <div className="gift-bow">🎀</div>
-            </div>
-            <div className="gift-sparkle sparkle-one">✦</div>
-            <div className="gift-sparkle sparkle-two">✧</div>
-            <div className="gift-sparkle sparkle-three">❄</div>
-          </div>
+          <div className={`gift-illustration ${giftIsOpen ? 'gift-open' : ''}`}>
+  <img
+    src="/christmas-gifts.webp"
+    alt="Four festive Christmas presents"
+    className="gift-image"
+    onClick={handleGiftClick}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        handleGiftClick()
+      }
+    }}
+  />
+</div>
         </section>
 
-        <section className="steps-section" id="how-it-works">
+          {currentParticipant && currentExchangeCode && (
+          <section className="wishlist-section">
           <div className="section-heading">
-            <span className="eyebrow">THE FESTIVE FUN STARTS HERE</span>
-            <h2>Three steps. Endless surprises.</h2>
-            <p>Organising your gift exchange has never been easier.</p>
+            <span className="eyebrow">MAKE SOMEONE'S DAY</span>
+            <h2>My Gift Wishlist 🎁</h2>
+            <p>Add a few gift ideas to help your Secret Santa surprise you!</p>
           </div>
 
-          <div className="steps-grid">
-            <article className="step-card">
-              <span className="step-icon">🎄</span>
-              <span className="step-number">01</span>
-              <h3>Create your exchange</h3>
-              <p>Set a name, choose your gift budget and invite your friends.</p>
-            </article>
+          <div className="wishlist-container">
+            <input
+              type="text"
+              placeholder="Enter a gift idea..."
+              value={wishlist}
+              onChange={(event) => setWishlist(event.target.value)}
+            />
 
-            <article className="step-card">
-              <span className="step-icon">🎁</span>
-              <span className="step-number">02</span>
-              <h3>Get your assignment</h3>
-              <p>Everyone gets a secret recipient. No peeking at anyone else's!</p>
-            </article>
+            <button
+              className="primary-button"
+              onClick={handleAddWishlistItem}
+            >
+              Add to wishlist +
+            </button>
 
-            <article className="step-card">
-              <span className="step-icon">💌</span>
-              <span className="step-number">03</span>
-              <h3>Share the joy</h3>
-              <p>Check your wishlist, find the perfect gift and spread some cheer.</p>
-            </article>
+            <ul>
+              {wishlistItems.map((item, index) => (
+                <li key={index}>{item}</li>
+              ))}
+            
+            </ul>
+
+            <div className="exclusion-section">
+              <h3>🚫 People I can't be assigned</h3>
+              <p>
+                Enter the name of someone you must not get as your
+                Secret Santa recipient.
+              </p>
+
+              <input
+                type="text"
+                placeholder="Enter participant name"
+                value={excludedName}
+                onChange={(event) => setExcludedName(event.target.value)}
+              />
+
+              <button
+                className="secondary-button"
+                onClick={handleAddExclusion}
+              >
+                Add exclusion
+              </button>
+
+              {exclusionMessage && <p>{exclusionMessage}</p>}
+            </div>
           </div>
         </section>
+
+        )}
       </main>
 
       <footer className="footer">
@@ -138,39 +399,106 @@ function App() {
                 : 'Enter the invitation code shared by your organiser.'}
             </p>
 
-            {activeForm === 'create' ? (
-              <>
-                <label htmlFor="exchange-name">Exchange name</label>
-                <input
-                  id="exchange-name"
-                  placeholder="e.g. Christmas with friends"
-                />
-                <label htmlFor="exchange-budget">Gift budget (₹)</label>
-                <input
-                  id="exchange-budget"
-                  type="number"
-                  min="1"
-                  placeholder="e.g. 500"
-                />
-              </>
-            ) : (
-              <>
-                <label htmlFor="join-code">Invitation code</label>
-                <input id="join-code" placeholder="Enter your exchange code" />
-              </>
-            )}
 
-            <button
-              className="primary-button modal-submit"
-              onClick={() => alert('This feature is coming soon!')}
-            >
-              Continue <span>→</span>
-            </button>
+              {activeForm === 'create' && !createdCode && (
+  <>
+    <label htmlFor="exchange-name">Exchange name</label>
+    <input
+      id="exchange-name"
+      placeholder="e.g. Christmas with friends"
+      value={exchangeName}
+      onChange={(event) => setExchangeName(event.target.value)}
+    />
 
-            <p className="modal-note">
-              This is an early preview. Exchange creation and joining will be
-              connected in the next development steps.
-            </p>
+    <label htmlFor="exchange-budget">Gift budget (₹)</label>
+    <input
+      id="exchange-budget"
+      type="number"
+      min="1"
+      placeholder="e.g. 500"
+      value={exchangeBudget}
+      onChange={(event) => setExchangeBudget(event.target.value)}
+    />
+
+    <button className="primary-button modal-submit" onClick={handleCreateExchange}>
+      Create exchange →
+    </button>
+  </>
+)}
+
+{activeForm === 'create' && createdCode && (
+  <div className="success-panel">
+    <h3>🎉 Your exchange is ready!</h3>
+    <p>{exchangeName}</p>
+    <p>Gift budget: ₹{exchangeBudget}</p>
+    <p>Your invitation code:</p>
+    <h2 className="invitation-code">{createdCode}</h2>
+
+    <button
+      className="primary-button modal-submit"
+      onClick={() => {
+        navigator.clipboard.writeText(createdCode)
+        alert('Invitation code copied!')
+      }}
+    >
+        Copy invitation code 📋
+    </button>
+
+    <button
+      className="secondary-button modal-submit"
+      onClick={handleViewParticipants}
+    >
+      View participants 👥
+    </button>
+    {showParticipants && (
+  <div className="participant-list">
+    <h3>👥 Participants</h3>
+
+    {participantList.length === 0 ? (
+      <p>No one has joined yet.</p>
+    ) : (
+      <ul>
+        {participantList.map((person, index) => (
+          <li key={index}>{person.name}</li>
+        ))}
+      </ul>
+    )}
+  </div>
+)}
+  </div>
+)}
+
+{activeForm === 'join' && (
+  <>
+    <label htmlFor="participant-name">Your name</label>
+    <input
+      id="participant-name"
+      type="text"
+      placeholder="Enter your name"
+      value={participantName}
+      onChange={(event) => setParticipantName(event.target.value)}
+    />
+
+    <label htmlFor="join-code">Invitation code</label>
+    <input
+      id="join-code"
+      type="text"
+      placeholder="Enter your code"
+      value={joinCode}
+      onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+    />
+
+    <button
+      className="primary-button modal-submit"
+      onClick={handleJoinExchange}
+    >
+      Join exchange →
+    </button>
+
+    {joinMessage && <p>{joinMessage}</p>}
+  </>
+)}
+
           </div>
         </div>
       )}
