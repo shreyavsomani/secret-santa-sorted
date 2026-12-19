@@ -1,4 +1,4 @@
-
+import { randomBytes, createHash } from "crypto";
 import express from "express";
 import cors from "cors";
 import {
@@ -15,6 +15,127 @@ app.use(express.json());
 
 const PORT = 3001;
 const TABLE_NAME = "SecretSantaExchanges";
+// Verify organiser access
+const verifyOrganizer = async (req, res, next) => {
+  try {
+    const code = req.params.code.toUpperCase();
+    const token = req.headers.authorization?.replace("Bearer ", "");
+
+    if (!token) {
+      return res.status(401).json({
+        message: "Organiser access token is required.",
+      });
+    }
+
+    const result = await dynamodb.send(
+      new GetCommand({
+        TableName: TABLE_NAME,
+        Key: { exchangeCode: code },
+      })
+    );
+
+    if (!result.Item || !result.Item.organizerTokenHash) {
+      return res.status(404).json({
+        message: "Exchange not found or organiser access is not configured.",
+      });
+    }
+
+    const tokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    if (tokenHash !== result.Item.organizerTokenHash) {
+      return res.status(403).json({
+        message: "Invalid organiser access token.",
+      });
+    }
+
+    next();
+  } catch (error) {
+    console.error("Organizer verification error:", error);
+    res.status(500).json({
+      message: "Could not verify organiser access.",
+    });
+  }
+};
+
+// Verify participant access
+const verifyParticipant = async (req, res, next) => {
+  try {
+    const code = req.params.code.toUpperCase();
+    const token = req.headers.authorization?.replace("Bearer ", "");
+
+    if (!token) {
+      return res.status(401).json({
+        message: "Participant access token is required.",
+      });
+    }
+
+    const result = await dynamodb.send(
+      new GetCommand({
+        TableName: TABLE_NAME,
+        Key: { exchangeCode: code },
+      })
+    );
+
+    if (!result.Item) {
+      return res.status(404).json({
+        message: "Exchange not found.",
+      });
+    }
+
+    const tokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const participant = (result.Item.participants || []).find(
+      (person) => person.participantTokenHash === tokenHash
+    );
+
+    if (!participant) {
+      return res.status(403).json({
+        message: "Invalid participant access token.",
+      });
+    }
+
+    req.participantName = participant.name;
+    next();
+  } catch (error) {
+    console.error("Participant verification error:", error);
+    res.status(500).json({
+      message: "Could not verify participant access.",
+    });
+  }
+};
+
+// Get the logged-in participant's details
+app.get("/api/exchanges/:code/me", verifyParticipant, async (req, res) => {
+  try {
+    const code = req.params.code.toUpperCase();
+
+    const result = await dynamodb.send(
+      new GetCommand({
+        TableName: TABLE_NAME,
+        Key: { exchangeCode: code },
+      })
+    );
+
+    const participant = result.Item.participants.find(
+      (person) => person.name === req.participantName
+    );
+
+    res.json({
+  participantName: participant.name,
+  wishlist: participant.wishlist || [],
+  exclusions: participant.excludedNames || [],
+});
+  } catch (error) {
+    console.error("Participant details error:", error);
+    res.status(500).json({
+      message: "Could not load participant details.",
+    });
+  }
+});
 
 // Test backend
 app.get("/", (req, res) => {
@@ -32,11 +153,18 @@ app.post("/api/exchanges", async (req, res) => {
       });
     }
 
+    const organizerToken = randomBytes(32).toString("hex");
+
+    const organizerTokenHash = createHash("sha256")
+      .update(organizerToken)
+      .digest("hex");
+
     const exchange = {
-      exchangeCode: code,
+      exchangeCode: code.toUpperCase(),
       name,
       budget: Number(budget),
       participants: [],
+      organizerTokenHash,
       createdAt: new Date().toISOString(),
     };
 
@@ -44,16 +172,31 @@ app.post("/api/exchanges", async (req, res) => {
       new PutCommand({
         TableName: TABLE_NAME,
         Item: exchange,
+        ConditionExpression: "attribute_not_exists(exchangeCode)",
       })
     );
 
     res.status(201).json({
       message: "Exchange created successfully!",
-      exchange,
+      exchange: {
+        exchangeCode: exchange.exchangeCode,
+        name: exchange.name,
+        budget: exchange.budget,
+      },
+      organizerToken,
     });
   } catch (error) {
     console.error("Create exchange error:", error);
-    res.status(500).json({ message: "Could not create exchange." });
+
+    if (error.name === "ConditionalCheckFailedException") {
+      return res.status(409).json({
+        message: "This exchange code already exists. Please try again.",
+      });
+    }
+
+    res.status(500).json({
+      message: "Could not create exchange.",
+    });
   }
 });
 
@@ -63,7 +206,7 @@ app.post("/api/exchanges/:code/join", async (req, res) => {
     const code = req.params.code.toUpperCase();
     const { participantName } = req.body;
 
-    if (!participantName || !participantName.trim()) {
+    if (!participantName?.trim()) {
       return res.status(400).json({
         message: "Participant name is required.",
       });
@@ -82,35 +225,53 @@ app.post("/api/exchanges/:code/join", async (req, res) => {
       });
     }
 
-    const exchange = result.Item;
+    const participants = result.Item.participants || [];
 
-    const alreadyJoined = (exchange.participants || []).some(
+    const participant = participants.find(
       (person) =>
         person.name.toLowerCase() === participantName.trim().toLowerCase()
     );
 
-    if (alreadyJoined) {
-  return res.json({
-    message: "You have already joined this exchange.",
-    exchange: {
-  exchangeCode: code,
-  name: exchange.name,
-  budget: exchange.budget,
-  wishlist: exchange.participants.find(
-    (person) =>
-      person.name.toLowerCase() === participantName.trim().toLowerCase()
-  )?.wishlist || [],
-},
-  });
-}
+    const participantToken = randomBytes(32).toString("hex");
 
-    const participant = {
+    const participantTokenHash = createHash("sha256")
+      .update(participantToken)
+      .digest("hex");
+
+    if (participant) {
+      participant.participantTokenHash = participantTokenHash;
+
+      await dynamodb.send(
+        new UpdateCommand({
+          TableName: TABLE_NAME,
+          Key: { exchangeCode: code },
+          UpdateExpression: "SET participants = :participants",
+          ExpressionAttributeValues: {
+            ":participants": participants,
+          },
+        })
+      );
+
+      return res.json({
+        message: "You have already joined this exchange.",
+        exchange: {
+          exchangeCode: code,
+          name: result.Item.name,
+          budget: result.Item.budget,
+          wishlist: participant.wishlist || [],
+        },
+        participantToken,
+      });
+    }
+
+    const newParticipant = {
       name: participantName.trim(),
       joinedAt: new Date().toISOString(),
       wishlist: [],
+      participantTokenHash,
     };
 
-    const updated = await dynamodb.send(
+    await dynamodb.send(
       new UpdateCommand({
         TableName: TABLE_NAME,
         Key: { exchangeCode: code },
@@ -118,21 +279,21 @@ app.post("/api/exchanges/:code/join", async (req, res) => {
           "SET participants = list_append(if_not_exists(participants, :empty), :newParticipant)",
         ExpressionAttributeValues: {
           ":empty": [],
-          ":newParticipant": [participant],
+          ":newParticipant": [newParticipant],
         },
-        ReturnValues: "ALL_NEW",
       })
     );
 
     res.json({
-  message: "You joined the exchange successfully!",
-  exchange: {
-    exchangeCode: code,
-    name: updated.Attributes.name,
-    budget: updated.Attributes.budget,
-    wishlist: [],
-  },
-});
+      message: "You joined the exchange successfully!",
+      exchange: {
+        exchangeCode: code,
+        name: result.Item.name,
+        budget: result.Item.budget,
+        wishlist: [],
+      },
+      participantToken,
+    });
   } catch (error) {
     console.error("Join exchange error:", error);
     res.status(500).json({
@@ -141,10 +302,12 @@ app.post("/api/exchanges/:code/join", async (req, res) => {
   }
 });
 
-app.post("/api/exchanges/:code/wishlist", async (req, res) => {
+
+app.post("/api/exchanges/:code/wishlist", verifyParticipant, async (req, res) => {
   try {
     const code = req.params.code.toUpperCase();
-    const { participantName, wishlistItem } = req.body;
+    const { wishlistItem } = req.body;
+const participantName = req.participantName;
 
     if (!participantName?.trim() || !wishlistItem?.trim()) {
       return res.status(400).json({
@@ -208,16 +371,13 @@ app.post("/api/exchanges/:code/wishlist", async (req, res) => {
   }
 });
 // Get participants in an exchange
-app.get("/api/exchanges/:code/participants", async (req, res) => {
+app.get(
+  "/api/exchanges/:code/participants",
+  verifyOrganizer,
+  async (req, res) => {
   try {
     const code = req.params.code.toUpperCase();
-    const isOrganizer = req.query.organizer === "true";
-
-if (!isOrganizer) {
-  return res.status(403).json({
-    message: "Only the organiser can view the participant list.",
-  });
-}
+    
     const result = await dynamodb.send(
       new GetCommand({
         TableName: TABLE_NAME,
@@ -251,10 +411,11 @@ if (!isOrganizer) {
 });
 
 // Add a participant exclusion
-app.post("/api/exchanges/:code/exclusions", async (req, res) => {
+app.post("/api/exchanges/:code/exclusions", verifyParticipant, async (req, res) => {
   try {
     const code = req.params.code.toUpperCase();
-    const { participantName, excludedName } = req.body;
+    const { excludedName } = req.body;
+    const participantName = req.participantName;
 
     if (!participantName?.trim() || !excludedName?.trim()) {
       return res.status(400).json({
@@ -341,7 +502,10 @@ app.post("/api/exchanges/:code/exclusions", async (req, res) => {
 });
 
 // Generate Secret Santa matches
-app.post("/api/exchanges/:code/generate", async (req, res) => {
+app.post(
+  "/api/exchanges/:code/generate",
+  verifyOrganizer,
+  async (req, res) => {
   try {
     const code = req.params.code.toUpperCase();
 
@@ -455,10 +619,10 @@ app.post("/api/exchanges/:code/generate", async (req, res) => {
   }
 });
 // Reveal a participant's Secret Santa match
-app.post("/api/exchanges/:code/reveal", async (req, res) => {
+app.post("/api/exchanges/:code/reveal", verifyParticipant, async (req, res) => {
   try {
     const code = req.params.code.toUpperCase();
-    const { participantName } = req.body;
+    const participantName = req.participantName;
 
     if (!participantName) {
       return res.status(400).json({

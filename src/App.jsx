@@ -1,12 +1,20 @@
-
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import './App.css'
 
 function App() {
   const [activeForm, setActiveForm] = useState('')
   const [exchangeName, setExchangeName] = useState('')
   const [exchangeBudget, setExchangeBudget] = useState('')
-  const [createdCode, setCreatedCode] = useState('')
+  const [createdCode, setCreatedCode] = useState(
+  () => sessionStorage.getItem('organizerExchangeCode') || ''
+)
+  const [organizerToken, setOrganizerToken] = useState(() => {
+  const savedCode = sessionStorage.getItem('organizerExchangeCode')
+
+  if (!savedCode) return ''
+
+  return sessionStorage.getItem(`organizerToken_${savedCode}`) || ''
+})
   const [joinCode, setJoinCode] = useState('')
   const [participantName, setParticipantName] = useState('')
   const [joinMessage, setJoinMessage] = useState('')
@@ -14,13 +22,60 @@ function App() {
   const [participantList, setParticipantList] = useState([])
   const [wishlist, setWishlist] = useState('')
   const [wishlistItems, setWishlistItems] = useState([])
+  const [savedExclusions, setSavedExclusions] = useState([])
   const [excludedName, setExcludedName] = useState('')
   const [exclusionMessage, setExclusionMessage] = useState('')
-  const [currentParticipant, setCurrentParticipant] = useState('')
-  const [currentExchangeCode, setCurrentExchangeCode] = useState('')
+  const [currentParticipant, setCurrentParticipant] = useState(
+  () => sessionStorage.getItem('participantName') || ''
+)
+
+const [currentExchangeCode, setCurrentExchangeCode] = useState(
+  () => sessionStorage.getItem('participantExchangeCode') || ''
+)
+
+const [participantToken, setParticipantToken] = useState(() => {
+  const code = sessionStorage.getItem('participantExchangeCode')
+  const name = sessionStorage.getItem('participantName')
+
+  if (!code || !name) return ''
+
+  return sessionStorage.getItem(
+  `participantToken_${code}_${name.toLowerCase()}`
+) || ''
+})
   const [giftIsOpen, setGiftIsOpen] = useState(false)
   const [showConfetti, setShowConfetti] = useState(false)
-  
+  useEffect(() => {
+  const loadParticipantDetails = async () => {
+    if (!currentParticipant || !currentExchangeCode || !participantToken) {
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `http://localhost:3001/api/exchanges/${currentExchangeCode}/me`,
+        {
+          headers: {
+            Authorization: `Bearer ${participantToken}`,
+          },
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || 'Could not load participant details.');
+      }
+
+      setWishlistItems(result.wishlist || []);
+      setSavedExclusions(result.exclusions || []);
+    } catch (error) {
+      console.error('Load participant details error:', error);
+    }
+  };
+
+  loadParticipantDetails();
+}, [currentParticipant, currentExchangeCode, participantToken]);
   
 
 const handleCreateExchange = async () => {
@@ -59,14 +114,24 @@ const handleCreateExchange = async () => {
       throw new Error(result.message || 'Could not create exchange.')
     }
 
-    setCreatedCode(code)
+    setCreatedCode(result.exchange.exchangeCode)
+setOrganizerToken(result.organizerToken)
+
+sessionStorage.setItem(
+  `organizerToken_${result.exchange.exchangeCode}`,
+  result.organizerToken
+)
+
+sessionStorage.setItem(
+  'organizerExchangeCode',
+  result.exchange.exchangeCode
+)
     alert('Exchange saved successfully! 🎉')
   } catch (error) {
     console.error('Create exchange error:', error)
-    alert('Could not save exchange. Please check that your backend and database are running.')
+    alert(error.message)
   }
 }
-
 
 
 const handleJoinExchange = async () => {
@@ -97,6 +162,16 @@ const handleJoinExchange = async () => {
 
     setCurrentParticipant(participantName.trim())
     setCurrentExchangeCode(joinCode.trim().toUpperCase())
+    sessionStorage.setItem('participantName', participantName.trim())
+    sessionStorage.setItem(
+    'participantExchangeCode',
+    joinCode.trim().toUpperCase()
+    )
+    setParticipantToken(result.participantToken)
+    sessionStorage.setItem(
+  `participantToken_${joinCode.trim().toUpperCase()}_${participantName.trim().toLowerCase()}`,
+  result.participantToken
+)
     setWishlistItems(result.exchange.wishlist || [])
 
     setJoinMessage(
@@ -120,8 +195,9 @@ const handleAddWishlistItem = async () => {
       {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-        },
+  'Content-Type': 'application/json',
+  Authorization: `Bearer ${participantToken}`,
+},
         body: JSON.stringify({
           participantName: currentParticipant,
           wishlistItem: wishlist.trim(),
@@ -156,8 +232,9 @@ const handleAddExclusion = async () => {
       {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-        },
+  'Content-Type': 'application/json',
+  Authorization: `Bearer ${participantToken}`,
+},
         body: JSON.stringify({
           participantName: currentParticipant,
           excludedName: excludedName.trim(),
@@ -183,8 +260,13 @@ const handleAddExclusion = async () => {
 const handleViewParticipants = async () => {
   try {
     const response = await fetch(
-      `http://localhost:3001/api/exchanges/${createdCode}/participants?organizer=true`
-    )
+  `http://localhost:3001/api/exchanges/${createdCode}/participants`,
+  {
+    headers: {
+      Authorization: `Bearer ${organizerToken}`,
+    },
+  }
+)
 
     const result = await response.json()
 
@@ -214,11 +296,14 @@ const handleGenerateMatches = async () => {
 
   try {
     const response = await fetch(
-      `http://localhost:3001/api/exchanges/${createdCode}/generate`,
-      {
-        method: 'POST',
-      }
-    )
+  `http://localhost:3001/api/exchanges/${createdCode}/generate`,
+  {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${organizerToken}`,
+    },
+  }
+)
 
     const result = await response.json()
 
@@ -247,8 +332,9 @@ const handleRevealMatch = async () => {
       {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-        },
+  "Content-Type": "application/json",
+  Authorization: `Bearer ${participantToken}`,
+},
         body: JSON.stringify({
           participantName: name,
         }),
@@ -474,6 +560,16 @@ const handleRevealMatch = async () => {
               </button>
 
               {exclusionMessage && <p>{exclusionMessage}</p>}
+              {savedExclusions.length > 0 && (
+  <div>
+    <h4>People you've excluded:</h4>
+    <ul>
+      {savedExclusions.map((name, index) => (
+        <li key={index}>{name}</li>
+      ))}
+    </ul>
+  </div>
+)}
             </div>
           </div>
         </section>
