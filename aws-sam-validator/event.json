@@ -1,0 +1,19 @@
+{
+  "assignments": [
+    {
+      "giver": "Riya",
+      "recipient": "Alex",
+      "exclusions": ["Raghu"]
+    },
+    {
+      "giver": "Alex",
+      "recipient": "Raghu",
+      "exclusions": []
+    },
+    {
+      "giver": "Raghu",
+      "recipient": "Riya",
+      "exclusions": ["Alex"]
+    }
+  ]
+}
