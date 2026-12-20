@@ -31,16 +31,32 @@ Secret Santa, Sorted brings these activities together in one simple application.
 - Express.js – Backend API
 - AWS DynamoDB Local – Local database development
 - AWS SDK for JavaScript – Database integration
+- AWS SAM CLI – Local serverless application development
+- AWS Lambda – Assignment validation function
+- Docker – Local Lambda execution environment
 
 ## ☁️ AWS Integration
 
 The application integrates with Amazon DynamoDB Local through the AWS SDK for JavaScript. Exchange information, participant details, wishlists, exclusions and assignments are stored in the database.
 
-**Note:** The current implementation uses DynamoDB Local rather than a deployed AWS cloud database.
+### AWS SAM and Lambda
+
+A separate AWS SAM project is included in the `aws-sam-validator` directory.
+
+It contains a Node.js Lambda function that validates Secret Santa assignments by checking:
+
+- Participants are not assigned to themselves.
+- Each recipient is assigned only once.
+- Participant exclusions are respected.
+
+The Lambda function was built and successfully tested locally using AWS SAM CLI and Docker.
+
+**Note:** DynamoDB Local and the SAM Lambda function run locally. The application does not currently use a deployed AWS cloud database or deployed Lambda function.
 
 ## 🚀 Running the Project
 
 ### Prerequisites
+
 - Node.js
 - Java
 - DynamoDB Local
@@ -65,6 +81,39 @@ npm run dev
 ```
 
 Open `http://localhost:5173` in your browser.
+
+## 🧪 Testing the AWS Lambda Validator Locally
+
+### Prerequisites
+
+- Docker Desktop
+- AWS SAM CLI
+
+Navigate to the validator directory:
+
+```bash
+cd aws-sam-validator
+```
+
+Build the SAM project:
+
+```bash
+sam build --region us-east-1
+```
+
+Validate the SAM template:
+
+```bash
+sam validate --region us-east-1
+```
+
+Invoke the Lambda function locally:
+
+```bash
+sam local invoke ValidateSecretSantaMatch --event event.json --region us-east-1
+```
+
+The sample event is provided in `event.json`.
 
 ## 🎅 How It Works
 
